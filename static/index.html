@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aura — Nebius Edition</title>
+<meta name="description" content="Self-hosted personal AI agent on Nebius Token Factory with NVIDIA Nemotron, memory, web search with sources, approval cards and a read-only subagent.">
+<style>
+  :root{--cobalt:#0047ab;--cobalt2:#2f7fe0;--bg:#0b1220;--panel:#121c30;--panel2:#16233c;--text:#e8eef7;--muted:#9db2cc;--ok:#1d9e62;--warn:#e0a100;--bad:#c0392b}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:radial-gradient(900px 500px at 80% -10%,#123a75 0,transparent 60%),var(--bg);color:var(--text)}
+  header{padding:14px 16px;background:linear-gradient(90deg,var(--cobalt),#003a8c);display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+  header h1{font-size:19px;margin:0;letter-spacing:.2px}
+  .sub{font-size:12px;opacity:.92;margin-top:2px}
+  .pill{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11px;font-weight:700;background:rgba(255,255,255,.16);margin-left:6px;vertical-align:1px}
+  .pill.ok{background:var(--ok)} .pill.warn{background:var(--warn);color:#1a1200}
+  .langs button{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.6);border-radius:6px;padding:5px 9px;cursor:pointer}
+  .langs button.active{background:#fff;color:var(--cobalt);font-weight:700}
+  main{max-width:980px;margin:0 auto;padding:16px;display:grid;grid-template-columns:1fr 240px;gap:16px}
+  @media(max-width:760px){main{grid-template-columns:1fr} aside{order:2}}
+  #log{display:flex;flex-direction:column;gap:10px;min-height:38vh}
+  .msg{padding:10px 12px;border-radius:12px;white-space:pre-wrap;word-break:break-word;line-height:1.45}
+  .user{background:var(--cobalt);align-self:flex-end;max-width:88%}
+  .aura{background:var(--panel);align-self:flex-start;max-width:88%}
+  .error{background:#5a1620;align-self:flex-start;max-width:88%}
+  .meta{align-self:flex-start;font-size:11px;color:var(--muted);margin:-4px 0 2px 4px}
+  .meta b{color:var(--cobalt2)}
+  .typing{opacity:.75;font-style:italic}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 2px}
+  .chip{background:var(--panel2);color:var(--text);border:1px solid #2a3c5c;border-radius:999px;padding:7px 12px;cursor:pointer;font-size:13px}
+  .chip:hover{border-color:var(--cobalt2)}
+  .card{background:var(--panel);border:1px solid var(--cobalt2);border-radius:12px;padding:12px;align-self:stretch}
+  .card button{border:0;border-radius:8px;padding:9px 16px;cursor:pointer;font-weight:700}
+  .card button:disabled{opacity:.5;cursor:default}
+  .approve{background:var(--ok);color:#fff}.reject{background:var(--bad);color:#fff}
+  form{display:flex;gap:8px;margin-top:14px}
+  input{flex:1;padding:12px;border-radius:10px;border:1px solid #2a3c5c;background:var(--panel);color:var(--text);font-size:16px;min-width:0}
+  form button{background:var(--cobalt);color:#fff;border:0;border-radius:10px;padding:0 18px;font-weight:700;cursor:pointer}
+  form button:disabled{opacity:.5;cursor:wait}
+  .note{color:var(--muted);font-size:12px;margin-top:10px;line-height:1.5}
+  aside{background:var(--panel);border:1px solid #22345a;border-radius:14px;padding:14px;height:fit-content}
+  aside h2{font-size:13px;margin:0 0 10px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+  .stat{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #1d2c4a;font-size:14px}
+  .stat:last-of-type{border-bottom:0}
+  aside button{width:100%;margin-top:12px;background:transparent;color:#ffb3ab;border:1px solid #6e2a2a;border-radius:9px;padding:9px;cursor:pointer;font-weight:600}
+  aside button:hover{background:#3a1620}
+  .verify{margin-top:14px;border-top:1px solid #1d2c4a;padding-top:12px}
+  .verify p{font-size:12px;color:var(--muted);line-height:1.5;margin:6px 0}
+  .verify label{font-size:13px;display:flex;gap:8px;align-items:flex-start;line-height:1.4}
+  .verify input[type=text]{width:100%;padding:9px;border-radius:8px;border:1px solid #2a3c5c;background:var(--panel2);color:var(--text);font-size:14px;margin:6px 0}
+  .verify button{color:var(--text);border-color:var(--cobalt2)}
+  .verify button:hover{background:#123a75}
+  #verifyStatus{font-weight:600;color:var(--text)}
+  #memoryList{font-size:12px;color:var(--muted);margin:10px 0 0;padding-left:16px;line-height:1.6;word-break:break-word}
+  .connectors{margin-top:14px;border-top:1px solid #1d2c4a;padding-top:12px}
+  .connectors p{font-size:12px;color:var(--muted);line-height:1.5;margin:6px 0}
+  #connectorList{max-height:260px;overflow:auto;font-size:12px;margin:8px 0 0;padding:0;list-style:none}
+  #connectorList li{display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px solid #1d2c4a}
+  #connectorList .st{color:var(--warn);white-space:nowrap}
+  #connectorList .st.cred{color:var(--cobalt2)}
+  .voice select,.voice input[type=range]{width:100%;margin:6px 0}
+  .voice select{padding:9px;border-radius:8px;border:1px solid #2a3c5c;background:var(--panel2);color:var(--text);font-size:14px}
+  .voice .row{display:flex;gap:8px}.voice .row button{flex:1}
+  .voice button{color:var(--text);border-color:var(--cobalt2)}
+  .voice button:hover{background:#123a75}
+  .voice button.on{background:var(--cobalt);color:#fff;font-weight:700}
+  #micBtn{background:var(--panel2);color:var(--text);border:1px solid #2a3c5c;border-radius:10px;padding:0 14px;cursor:pointer;font-size:18px}
+  #micBtn.listening{background:var(--bad);color:#fff}
+  #micBtn:disabled{opacity:.4;cursor:default}
+  .sched input[type=text],.sched input[type=time],.sched select{width:100%;padding:9px;border-radius:8px;border:1px solid #2a3c5c;background:var(--panel2);color:var(--text);font-size:14px;margin:6px 0}
+  .sched button{color:var(--text);border-color:var(--cobalt2)}
+  .sched button:hover{background:#123a75}
+  #scheduleList{font-size:12px;margin:8px 0 0;padding:0;list-style:none}
+  #scheduleList li{padding:6px 0;border-bottom:1px solid #1d2c4a;line-height:1.5}
+  #scheduleList button{width:auto;margin:4px 4px 0 0;padding:4px 10px;font-size:12px}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>Aura — Nebius Edition <span class="pill" id="status">…</span></h1>
+  <div class="sub" id="health">Nebius Token Factory · NVIDIA Nemotron</div></div>
+  <div class="langs" role="group" aria-label="Language">
+    <button data-lang="pl">PL</button><button data-lang="en">EN</button><button data-lang="de">DE</button>
+  </div>
+</header>
+<main>
+  <section>
+    <div id="log" aria-live="polite"></div>
+    <div class="chips" id="chips"></div>
+    <form id="form">
+      <input id="input" autocomplete="off" maxlength="4000" placeholder="…">
+      <button type="button" id="micBtn" aria-label="Voice input">🎤</button>
+      <button type="submit" id="send">OK</button>
+    </form>
+    <p class="note" id="note"></p>
+  </section>
+  <aside>
+    <h2 id="panelTitle">Panel</h2>
+    <div class="stat"><span id="sMemory">Memory</span><b id="vMemory">0</b></div>
+    <div class="stat"><span id="sPending">Pending</span><b id="vPending">0</b></div>
+    <div class="stat"><span id="sApproved">Approved</span><b id="vApproved">0</b></div>
+    <div class="stat"><span id="sSearch">Search</span><b id="vSearch">–</b></div>
+    <div class="stat"><span id="sSubagents">Subagents done</span><b id="vSubagents">0</b></div>
+    <div class="stat"><span id="sCache">Search cache hits</span><b id="vCache">0</b></div>
+    <div class="verify">
+      <h2 id="accelTitle">Accelerator</h2>
+      <p id="accelNote"></p>
+      <label><input type="checkbox" id="accelToggle" checked> <span id="accelToggleText"></span></label>
+      <p id="accelStatus" aria-live="polite"></p>
+    </div>
+    <ul id="memoryList"></ul>
+    <button id="clearMemory" type="button"></button>
+    <div class="verify">
+      <h2 id="verifyTitle">IrisVerify</h2>
+      <p id="verifyNote"></p>
+      <input type="text" id="verifyPurpose" maxlength="200">
+      <label><input type="checkbox" id="verifyConsent"> <span id="verifyConsentText"></span></label>
+      <button id="verifyStart" type="button"></button>
+      <button id="verifyConfirm" type="button" hidden></button>
+      <p id="verifyStatus" aria-live="polite"></p>
+    </div>
+    <div class="verify voice">
+      <h2 id="voiceTitle">Voice</h2>
+      <p id="voiceNote"></p>
+      <div class="row" role="group" aria-label="Voice profile">
+        <button type="button" id="voiceFemale">♀</button>
+        <button type="button" id="voiceMale">♂</button>
+      </div>
+      <select id="voiceSelect" aria-label="Installed voice"></select>
+      <label><span id="voiceRateText"></span><input type="range" id="voiceRate" min="0.5" max="1.8" step="0.05"></label>
+      <label><span id="voicePitchText"></span><input type="range" id="voicePitch" min="0.5" max="1.8" step="0.05"></label>
+      <label><input type="checkbox" id="voiceAutoSpeak"> <span id="voiceAutoSpeakText"></span></label>
+      <div class="row">
+        <button type="button" id="voiceTest"></button>
+        <button type="button" id="voiceStop"></button>
+      </div>
+      <p id="voiceStatus" aria-live="polite"></p>
+    </div>
+    <div class="verify sched">
+      <h2 id="schedTitle">Schedule</h2>
+      <p id="schedNote"></p>
+      <input type="text" id="schedText" maxlength="500">
+      <select id="schedKind"><option value="reminder"></option><option value="subagent"></option></select>
+      <select id="schedRepeat">
+        <option value="daily"></option><option value="weekdays"></option>
+        <option value="weekly"></option><option value="once"></option><option value="interval"></option>
+      </select>
+      <input type="time" id="schedTime" value="08:54">
+      <input type="text" id="schedExtra" maxlength="60">
+      <button type="button" id="schedAdd"></button>
+      <p id="schedStatus" aria-live="polite"></p>
+      <ul id="scheduleList"></ul>
+    </div>
+    <div class="connectors">
+      <h2 id="connectorsTitle">Connectors</h2>
+      <p id="connectorsNote"></p>
+      <ul id="connectorList"></ul>
+    </div>
+  </aside>
+</main>
+<script>
+const I18N={
+ pl:{ph:"Napisz do Aury…",send:"Wyślij",hello:"Cześć! Jestem Aura — agent AI działający na Nebius Token Factory (NVIDIA Nemotron). Pamiętam fakty, szukam w sieci ze źródłami i proponuję wrażliwe działania do Twojej akceptacji. Spróbuj podpowiedzi poniżej.",
+  note:"Akceptacja zapisuje decyzję w logu — nic nie jest wysyłane, rezerwowane ani płacone. Wyjątek: zaakceptowana delegacja uruchamia subagenta tylko do odczytu (pamięć + wyszukiwarka). Klucz Nebius zostaje na backendzie, nigdy w przeglądarce.",
+  approve:"Akceptuj",reject:"Odrzuć",proposal:"⚠️ Propozycja do akceptacji",thinking:"Aura myśli…",ready:"gotowa",nokey:"brak klucza",
+  panel:"Panel agenta",memory:"Fakty w pamięci",pending:"Oczekujące",approved:"Zaakceptowane",search:"Wyszukiwarka",subagents:"Subagenci ukończeni",clear:"Wyczyść pamięć",confirmClear:"Na pewno usunąć wszystkie fakty z pamięci?",
+  verifyTitle:"Weryfikacja IrisVerify (koncepcja)",verifyNote:"Zero przechowywania biometrii: bez kamery, bez skanu tęczówki, dane biometryczne nie są zbierane ani zapisywane. To zgoda + potwierdzenie obecności — nie dowodzi tożsamości. Wymagana do akceptacji płatności.",
+  verifyPurpose:"Cel, np. akceptacja płatności",verifyConsent:"Wyrażam zgodę na tę weryfikację",verifyStart:"Rozpocznij weryfikację",verifyConfirm:"Jestem obecna/obecny — potwierdzam",
+  verifyNeedConsent:"Najpierw zaznacz zgodę.",verifyStarted:"Wyzwanie aktywne 5 min. Potwierdź obecność poniżej.",verifyDone:"✅ Zweryfikowano (zgoda + obecność). Brak danych biometrycznych. Ważne 10 min.",verifyFirst:"Najpierw wykonaj weryfikację IrisVerify w panelu, potem akceptuj płatność.",
+  connectorsTitle:"Łączniki (BYOK)",connectorsNote:"Gmail i Kalendarz Google: prawdziwe, tylko do odczytu (BYOK OAuth), niezweryfikowane na żywo, dopóki nie przejdzie sonda właścicielki. Pozostałe 33 to stuby. Własne klucze tylko w .env na backendzie — nigdy w czacie ani tutaj.",
+  notConnected:"niepołączony",credUnverified:"klucze obecne, niezweryfikowane",noCred:"nieskonfigurowany",
+  accelTitle:"Accelerator ⚡",accelNote:"Równoległe subagenty tylko do odczytu (jedna karta akceptacji na cały batch), cache wyszukiwarki z oznaczeniem wieku wyniku i metryki mierzone na żywo. Odpowiedzi modelu nigdy nie są cache'owane.",
+  accelToggle:"Accelerator włączony",cache:"Trafienia cache wyszukiwarki",accelOff:"wyłączony",
+  voiceTitle:"Głos 🎙️",voiceNote:"Dwa głosy: kobiecy i męski. Mówienie i słuchanie działają tylko w przeglądarce (Web Speech API) — żadne audio nie trafia na serwer Aury. Rozpoznawanie mowy zależy od przeglądarki i może używać usługi jej producenta.",
+  voiceFemale:"♀ Kobiecy",voiceMale:"♂ Męski",voiceAuto:"Automatycznie czytaj odpowiedzi",voiceTest:"Test głosu",voiceStop:"Stop",
+  voiceRate:"Szybkość",voicePitch:"Wysokość",voiceAutoPick:"Automatyczny wybór (profil)",
+  voiceNoTts:"Ta przeglądarka nie obsługuje syntezy mowy.",voiceNoStt:"Rozpoznawanie mowy niedostępne w tej przeglądarce (spróbuj Chrome/Edge).",
+  voiceListening:"Słucham… mów teraz.",voiceTestText:"Cześć, tu Aura. Tak brzmi wybrany głos.",
+  schedTitle:"Harmonogram ⏰",schedNote:"Działa tylko, gdy serwer Aury jest włączony. Przypomnienie pokaże się tutaj (i zostanie przeczytane, gdy głos jest włączony). Zaplanowany subagent utworzy tylko kartę akceptacji — nic nie ruszy bez Twojej zgody.",
+  schedTextPh:"Tekst przypomnienia / zadanie subagenta",schedReminder:"Przypomnienie",schedSubagent:"Subagent (karta akceptacji)",
+  schedDaily:"Codziennie",schedWeekdays:"Dni robocze",schedWeekly:"Co tydzień",schedOnce:"Jednorazowo",schedInterval:"Co X minut",
+  schedExtraPh:"weekly: dzień 0-6 (pon-nd) · once: data ISO · interval: minuty",schedAdd:"Dodaj do harmonogramu",
+  schedAdded:"Dodano. Następne uruchomienie: ",schedDelete:"Usuń",schedOn:"Włącz",schedOff:"Wyłącz",schedNext:"następne: ",
+  schedFired:"⏰ Przypomnienie: ",schedMissed:"⏰ Pominięte (serwer był wyłączony): ",schedCard:"⏰ Zaplanowana delegacja czeka na akceptację w panelu/subagentach: ",
+  chips:["Zapamiętaj: lubię kolor kobaltowy","Przypomnij mi codziennie o 08:54: podcast i podsumowanie","Co o mnie pamiętasz?","Wyszukaj: co to jest Nebius Token Factory?","Pokaż łączniki i ich status","Deleguj równolegle 3 subagentom: Nebius Token Factory, NVIDIA Nemotron i Tavily — po jednym temacie"]},
+ en:{ph:"Message Aura…",send:"Send",hello:"Hi! I'm Aura — an AI agent running on Nebius Token Factory (NVIDIA Nemotron). I remember facts, search the web with sources, and propose sensitive actions for your approval. Try a suggestion below.",
+  note:"Approval records your decision in the log — nothing is sent, booked or paid. Exception: an approved delegation runs a read-only subagent (memory + search). Your Nebius key stays on the backend, never in the browser.",
+  approve:"Approve",reject:"Reject",proposal:"⚠️ Action proposed for approval",thinking:"Aura is thinking…",ready:"ready",nokey:"no key",
+  panel:"Agent panel",memory:"Memory facts",pending:"Pending",approved:"Approved",search:"Search",subagents:"Subagents done",clear:"Clear memory",confirmClear:"Delete all facts from memory?",
+  verifyTitle:"IrisVerify verification (concept)",verifyNote:"Zero biometric storage: no camera, no iris scan, biometric data is not collected or stored. This is consent + presence attestation — it does not prove identity. Required to approve a payment.",
+  verifyPurpose:"Purpose, e.g. approve a payment",verifyConsent:"I consent to this verification",verifyStart:"Start verification",verifyConfirm:"I am present — confirm",
+  verifyNeedConsent:"Tick the consent box first.",verifyStarted:"Challenge active for 5 min. Confirm your presence below.",verifyDone:"✅ Verified (consent + presence). No biometric data. Valid 10 min.",verifyFirst:"Complete IrisVerify verification in the panel first, then approve the payment.",
+  connectorsTitle:"Connectors (BYOK)",connectorsNote:"Gmail + Google Calendar: real, read-only (BYOK OAuth), unverified live until the owner probe succeeds. The other 33 are stubs. Your own keys belong only in backend .env — never in chat or here.",
+  notConnected:"not connected",credUnverified:"keys present, unverified",noCred:"not configured",
+  accelTitle:"Accelerator ⚡",accelNote:"Parallel read-only subagents (one approval card per batch), age-labelled search cache and live measured metrics. Model replies are never cached.",
+  accelToggle:"Accelerator on",cache:"Search cache hits",accelOff:"off",
+  voiceTitle:"Voice 🎙️",voiceNote:"Two voices: female and male. Speaking and listening run only in your browser (Web Speech API) — no audio reaches the Aura server. Speech recognition depends on the browser and may use the browser vendor's service.",
+  voiceFemale:"♀ Female",voiceMale:"♂ Male",voiceAuto:"Read replies aloud automatically",voiceTest:"Test voice",voiceStop:"Stop",
+  voiceRate:"Speed",voicePitch:"Pitch",voiceAutoPick:"Automatic pick (profile)",
+  voiceNoTts:"This browser does not support speech synthesis.",voiceNoStt:"Speech recognition is not available in this browser (try Chrome/Edge).",
+  voiceListening:"Listening… speak now.",voiceTestText:"Hi, this is Aura. This is how the selected voice sounds.",
+  schedTitle:"Schedule ⏰",schedNote:"Runs only while the Aura server is on. A reminder appears here (and is spoken when voice is on). A scheduled subagent only creates an approval card — nothing runs without your approval.",
+  schedTextPh:"Reminder text / subagent task",schedReminder:"Reminder",schedSubagent:"Subagent (approval card)",
+  schedDaily:"Daily",schedWeekdays:"Weekdays",schedWeekly:"Weekly",schedOnce:"Once",schedInterval:"Every X minutes",
+  schedExtraPh:"weekly: weekday 0-6 (Mon-Sun) · once: ISO date · interval: minutes",schedAdd:"Add to schedule",
+  schedAdded:"Added. Next run: ",schedDelete:"Delete",schedOn:"Enable",schedOff:"Disable",schedNext:"next: ",
+  schedFired:"⏰ Reminder: ",schedMissed:"⏰ Missed (server was off): ",schedCard:"⏰ Scheduled delegation waits for approval: ",
+  chips:["Remember: I like the colour cobalt","Remind me daily at 08:54: podcast and summary","What do you remember about me?","Search: what is Nebius Token Factory?","Show connectors and their status","Delegate in parallel to 3 subagents: Nebius Token Factory, NVIDIA Nemotron and Tavily — one topic each"]},
+ de:{ph:"Nachricht an Aura…",send:"Senden",hello:"Hallo! Ich bin Aura — ein KI-Agent auf der Nebius Token Factory (NVIDIA Nemotron). Ich merke mir Fakten, suche im Web mit Quellen und schlage sensible Aktionen zur Freigabe vor. Probiere einen Vorschlag unten.",
+  note:"Die Freigabe speichert die Entscheidung im Log — nichts wird gesendet, gebucht oder bezahlt. Ausnahme: Eine freigegebene Delegation startet einen Subagenten nur zum Lesen (Speicher + Suche). Der Nebius-Schlüssel bleibt im Backend, nie im Browser.",
+  approve:"Freigeben",reject:"Ablehnen",proposal:"⚠️ Aktion zur Freigabe vorgeschlagen",thinking:"Aura denkt nach…",ready:"bereit",nokey:"kein Schlüssel",
+  panel:"Agenten-Panel",memory:"Fakten im Speicher",pending:"Ausstehend",approved:"Freigegeben",search:"Suche",subagents:"Subagenten fertig",clear:"Speicher löschen",confirmClear:"Alle Fakten aus dem Speicher löschen?",
+  verifyTitle:"IrisVerify-Verifizierung (Konzept)",verifyNote:"Keine Speicherung von Biometrie: keine Kamera, kein Iris-Scan, biometrische Daten werden nicht erhoben oder gespeichert. Das ist Einwilligung + Anwesenheitsbestätigung — kein Identitätsnachweis. Für Zahlungsfreigaben erforderlich.",
+  verifyPurpose:"Zweck, z. B. Zahlung freigeben",verifyConsent:"Ich willige in diese Verifizierung ein",verifyStart:"Verifizierung starten",verifyConfirm:"Ich bin anwesend — bestätigen",
+  verifyNeedConsent:"Bitte zuerst die Einwilligung ankreuzen.",verifyStarted:"Challenge 5 Min. aktiv. Anwesenheit unten bestätigen.",verifyDone:"✅ Verifiziert (Einwilligung + Anwesenheit). Keine biometrischen Daten. 10 Min. gültig.",verifyFirst:"Zuerst die IrisVerify-Verifizierung im Panel abschließen, dann die Zahlung freigeben.",
+  connectorsTitle:"Konnektoren (BYOK)",connectorsNote:"Gmail + Google Kalender: echt, nur lesend (BYOK OAuth), live ungeprüft, bis die Eigentümer-Prüfung gelingt. Die übrigen 33 sind Stubs. Eigene Schlüssel nur in der Backend-.env — nie im Chat oder hier.",
+  notConnected:"nicht verbunden",credUnverified:"Schlüssel vorhanden, ungeprüft",noCred:"nicht konfiguriert",
+  accelTitle:"Accelerator ⚡",accelNote:"Parallele Subagenten nur zum Lesen (eine Freigabekarte pro Batch), altersmarkierter Such-Cache und live gemessene Metriken. Modellantworten werden nie gecacht.",
+  accelToggle:"Accelerator an",cache:"Such-Cache-Treffer",accelOff:"aus",
+  voiceTitle:"Stimme 🎙️",voiceNote:"Zwei Stimmen: weiblich und männlich. Sprechen und Zuhören laufen nur im Browser (Web Speech API) — kein Audio erreicht den Aura-Server. Spracherkennung hängt vom Browser ab und kann den Dienst des Browser-Anbieters nutzen.",
+  voiceFemale:"♀ Weiblich",voiceMale:"♂ Männlich",voiceAuto:"Antworten automatisch vorlesen",voiceTest:"Stimme testen",voiceStop:"Stopp",
+  voiceRate:"Tempo",voicePitch:"Tonhöhe",voiceAutoPick:"Automatische Wahl (Profil)",
+  voiceNoTts:"Dieser Browser unterstützt keine Sprachsynthese.",voiceNoStt:"Spracherkennung in diesem Browser nicht verfügbar (Chrome/Edge versuchen).",
+  voiceListening:"Ich höre zu… sprich jetzt.",voiceTestText:"Hallo, hier ist Aura. So klingt die gewählte Stimme.",
+  schedTitle:"Zeitplan ⏰",schedNote:"Läuft nur, solange der Aura-Server an ist. Eine Erinnerung erscheint hier (und wird vorgelesen, wenn die Stimme an ist). Ein geplanter Subagent erstellt nur eine Freigabekarte — nichts läuft ohne deine Freigabe.",
+  schedTextPh:"Erinnerungstext / Subagenten-Aufgabe",schedReminder:"Erinnerung",schedSubagent:"Subagent (Freigabekarte)",
+  schedDaily:"Täglich",schedWeekdays:"Werktags",schedWeekly:"Wöchentlich",schedOnce:"Einmalig",schedInterval:"Alle X Minuten",
+  schedExtraPh:"weekly: Wochentag 0-6 (Mo-So) · once: ISO-Datum · interval: Minuten",schedAdd:"Zum Zeitplan hinzufügen",
+  schedAdded:"Hinzugefügt. Nächster Lauf: ",schedDelete:"Löschen",schedOn:"Aktivieren",schedOff:"Deaktivieren",schedNext:"nächste: ",
+  schedFired:"⏰ Erinnerung: ",schedMissed:"⏰ Verpasst (Server war aus): ",schedCard:"⏰ Geplante Delegation wartet auf Freigabe: ",
+  chips:["Merke dir: Ich mag die Farbe Kobalt","Erinnere mich täglich um 08:54: Podcast und Zusammenfassung","Was weißt du über mich?","Suche: Was ist die Nebius Token Factory?","Zeige Konnektoren und ihren Status","Delegiere parallel an 3 Subagenten: Nebius Token Factory, NVIDIA Nemotron und Tavily — je ein Thema"]}
+};
+let lang=localStorage.getItem("aura-lang")||"pl";
+const $=id=>document.getElementById(id), log=$("log"), input=$("input");
+function add(text,cls){const d=document.createElement("div");d.className="msg "+cls;d.textContent=text;log.appendChild(d);d.scrollIntoView({behavior:"smooth",block:"end"});return d;}
+function meta(data){
+  if(!data||!data.model)return;
+  const d=document.createElement("div");d.className="meta";
+  const tools=(data.tools_used&&data.tools_used.length)?" · tools: "+data.tools_used.join(", "):"";
+  const accel=data.accelerator&&data.accelerator.enabled?" · ⚡ "+(data.accelerator.tool_execution?data.accelerator.tool_execution.mode:"")+" · cache "+data.accelerator.cache.hits+"/"+(data.accelerator.cache.hits+data.accelerator.cache.misses):"";
+  d.innerHTML="";const b=document.createElement("b");b.textContent=data.model;
+  d.append(b,document.createTextNode(" via "+data.provider+tools+accel+" · "+data.elapsed_ms+" ms"));log.appendChild(d);
+}
+async function refreshPanel(){
+  try{const s=await(await fetch("/stats")).json();
+    $("vMemory").textContent=s.memory_items;$("vPending").textContent=s.pending_approvals;
+    $("vApproved").textContent=s.approved;$("vSearch").textContent=s.search_provider;$("vSubagents").textContent=s.subagents_completed||0;
+    if(s.accelerator){$("vCache").textContent=s.accelerator.cache.hits;
+      const lb=s.accelerator.last_batch;
+      $("accelStatus").textContent=s.accelerator.enabled?("⚡ max "+s.accelerator.max_parallel+" · "+s.accelerator.parallel_tasks_run+" tasks"+(lb?" · last batch "+lb.wall_ms+" ms wall / "+lb.sum_ms+" ms sum"+(lb.speedup_vs_sum?" (x"+lb.speedup_vs_sum+")":""):"")):I18N[lang].accelOff;}
+    $("health").textContent="Nebius Token Factory · "+s.model;
+    const st=$("status");st.textContent=s.api_key_set?I18N[lang].ready:I18N[lang].nokey;
+    st.className="pill "+(s.api_key_set?"ok":"warn");
+    const m=await(await fetch("/memory")).json();
+    $("memoryList").replaceChildren(...m.memory.slice(-5).map(f=>{const li=document.createElement("li");li.textContent=f;return li;}));
+  }catch(e){}
+}
+async function refreshConnectors(){
+  try{const data=await(await fetch("/connectors")).json();const t=I18N[lang];
+    const label=st=>st==="credentials_present_unverified"?t.credUnverified:st==="no_credentials_configured"?t.noCred:t.notConnected;
+    $("connectorList").replaceChildren(...data.connectors.map(c=>{
+      const li=document.createElement("li");
+      const name=document.createElement("span");name.textContent=c.name;
+      const st=document.createElement("span");st.className="st"+(c.status==="credentials_present_unverified"?" cred":"");
+      st.textContent=label(c.status);li.append(name,st);return li;}));
+  }catch(e){}
+}
+function setLang(l){lang=l;localStorage.setItem("aura-lang",l);document.documentElement.lang=l;const t=I18N[l];
+  input.placeholder=t.ph;$("send").textContent=t.send;$("note").textContent=t.note;
+  $("panelTitle").textContent=t.panel;$("sMemory").textContent=t.memory;$("sPending").textContent=t.pending;
+  $("sApproved").textContent=t.approved;$("sSearch").textContent=t.search;$("sSubagents").textContent=t.subagents;$("clearMemory").textContent=t.clear;
+  $("verifyTitle").textContent=t.verifyTitle;$("verifyNote").textContent=t.verifyNote;
+  $("verifyPurpose").placeholder=t.verifyPurpose;$("verifyConsentText").textContent=t.verifyConsent;
+  $("verifyStart").textContent=t.verifyStart;$("verifyConfirm").textContent=t.verifyConfirm;
+  $("connectorsTitle").textContent=t.connectorsTitle;$("connectorsNote").textContent=t.connectorsNote;
+  $("accelTitle").textContent=t.accelTitle;$("accelNote").textContent=t.accelNote;
+  $("accelToggleText").textContent=t.accelToggle;$("sCache").textContent=t.cache;
+  $("voiceTitle").textContent=t.voiceTitle;$("voiceNote").textContent=t.voiceNote;
+  $("voiceFemale").textContent=t.voiceFemale;$("voiceMale").textContent=t.voiceMale;
+  $("voiceAutoSpeakText").textContent=t.voiceAuto;$("voiceTest").textContent=t.voiceTest;
+  $("voiceStop").textContent=t.voiceStop;$("voiceRateText").textContent=t.voiceRate;
+  $("voicePitchText").textContent=t.voicePitch;
+  $("schedTitle").textContent=t.schedTitle;$("schedNote").textContent=t.schedNote;
+  $("schedText").placeholder=t.schedTextPh;$("schedExtra").placeholder=t.schedExtraPh;
+  $("schedAdd").textContent=t.schedAdd;
+  $("schedKind").options[0].textContent=t.schedReminder;$("schedKind").options[1].textContent=t.schedSubagent;
+  const rep=$("schedRepeat");rep.options[0].textContent=t.schedDaily;rep.options[1].textContent=t.schedWeekdays;
+  rep.options[2].textContent=t.schedWeekly;rep.options[3].textContent=t.schedOnce;rep.options[4].textContent=t.schedInterval;
+  refreshVoiceList();refreshSchedules();
+  refreshConnectors();
+  document.querySelectorAll(".langs button").forEach(b=>b.classList.toggle("active",b.dataset.lang===l));
+  $("chips").replaceChildren(...t.chips.map(c=>{const b=document.createElement("button");b.type="button";b.className="chip";b.textContent=c;
+    b.onclick=()=>{input.value=c;$("form").requestSubmit();};return b;}));
+  refreshPanel();
+}
+document.querySelectorAll(".langs button").forEach(b=>b.onclick=()=>setLang(b.dataset.lang));
+$("clearMemory").onclick=async()=>{if(!confirm(I18N[lang].confirmClear))return;
+  await fetch("/memory",{method:"DELETE"});refreshPanel();};
+let verifyChallengeId="",lastVerificationId="";
+$("verifyStart").onclick=async()=>{
+  if(!$("verifyConsent").checked){$("verifyStatus").textContent=I18N[lang].verifyNeedConsent;return;}
+  const purpose=$("verifyPurpose").value.trim()||I18N[lang].verifyPurpose;
+  const r=await fetch("/verify/start",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({purpose,consent:true})});
+  const data=await r.json();
+  if(!r.ok){$("verifyStatus").textContent=data.detail||"Error";return;}
+  verifyChallengeId=data.challenge_id;$("verifyConfirm").hidden=false;
+  $("verifyStatus").textContent=I18N[lang].verifyStarted;
+};
+$("verifyConfirm").onclick=async()=>{
+  if(!$("verifyConsent").checked){$("verifyStatus").textContent=I18N[lang].verifyNeedConsent;return;}
+  const r=await fetch("/verify/confirm",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({challenge_id:verifyChallengeId,consent:true,presence_attested:true})});
+  const data=await r.json();
+  if(!r.ok){$("verifyStatus").textContent=data.detail||"Error";return;}
+  lastVerificationId=data.verification.id;verifyChallengeId="";$("verifyConfirm").hidden=true;
+  $("verifyStatus").textContent=I18N[lang].verifyDone;refreshPanel();
+};
+function approvalCard(task){
+  const card=document.createElement("div");card.className="card";
+  const title=document.createElement("strong");title.textContent=I18N[lang].proposal+" ("+task.type+")";
+  const body=document.createElement("p");body.textContent=task.description+(task.details?"\n"+task.details:"");
+  const ok=document.createElement("button");ok.className="approve";ok.textContent=I18N[lang].approve;
+  const no=document.createElement("button");no.className="reject";no.textContent=I18N[lang].reject;
+  const decide=async(decision)=>{
+    if((task.type==="payment"||task.requires_verification)&&decision==="approved"&&!lastVerificationId){add(I18N[lang].verifyFirst,"error");return;}
+    ok.disabled=no.disabled=true;
+    const r=await fetch("/approve",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({task_id:task.id,decision,verification_id:lastVerificationId})});
+    const data=await r.json();add(data.note||data.detail||"",r.ok?"aura":"error");if(data.task&&data.task.result)add((data.task.type==="subagent_batch"?"⚡ Subagenci równolegle:\n":"🤖 Subagent:\n")+data.task.result,"aura");refreshPanel();};
+  ok.onclick=()=>decide("approved");no.onclick=()=>decide("rejected");
+  card.append(title,body,ok,document.createTextNode(" "),no);log.appendChild(card);card.scrollIntoView({behavior:"smooth"});
+}
+$("form").onsubmit=async(e)=>{
+  e.preventDefault();const message=input.value.trim();if(!message)return;
+  input.value="";add(message,"user");$("send").disabled=true;
+  const wait=add(I18N[lang].thinking,"aura typing");
+  try{
+    const r=await fetch("/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({message,lang,accelerator:$("accelToggle").checked})});
+    const data=await r.json();wait.remove();
+    if(data.error)add(data.error,"error");
+    else{if(data.reply){add(data.reply,"aura");if($("voiceAutoSpeak").checked)speak(data.reply);}meta(data);
+      if(data.approval_needed&&data.approval_data)approvalCard(data.approval_data);}
+  }catch(err){wait.remove();add(String(err),"error");}
+  $("send").disabled=false;input.focus();refreshPanel();
+};
+
+// ---- Voice: female/male profiles, browser-only Web Speech API ----
+// No audio reaches the Aura backend. Gender pick is a name heuristic
+// (browsers expose no gender); a specific voice can be chosen instead.
+const LANG_TAGS={pl:"pl-PL",en:"en-US",de:"de-DE"};
+const VOICE_PROFILES={female:{pitch:1.1,rate:1.0},male:{pitch:0.85,rate:0.98}};
+const FEMALE_NAMES=["agnieszka","ewa","zofia","paulina","katarzyna","magdalena","anna","maja","natalia","joanna","zira","samantha","victoria","karen","moira","tessa","fiona","veena","aria","jenny","michelle","ana","emma","ava","allison","susan","catherine","serena","kate","stephanie","salli","kimberly","amy","nicole","lucy","katja","hedda","marlene","vicki","petra","amala","laila","seraphina","elke","greta","hanna","louisa"];
+const MALE_NAMES=["marek","jan","piotr","krzysztof","tomasz","adam","michał","paweł","jacek","wojciech","david","daniel","alex","fred","thomas","guy","christopher","eric","brian","matthew","justin","kevin","russell","arthur","george","ryan","aaron","gordon","lee","oliver","stefan","hans","conrad","killian","florian","bernd","klaus","yannick","dieter","gerhard","helmut"];
+let voiceProfile=localStorage.getItem("aura-voice-profile")||"female";
+let voiceName=localStorage.getItem("aura-voice-name")||"";
+function genderHint(name){
+  const tokens=(name||"").toLowerCase().split(/[^a-zà-ÿąćęłńóśźż]+/).filter(Boolean);
+  if(tokens.some(t=>["female","woman","kobieta","kobiecy","weiblich","frau"].includes(t)))return "female";
+  if(tokens.some(t=>["male","man","mężczyzna","męski","männlich","mann","herr"].includes(t)))return "male";
+  if(tokens.some(t=>FEMALE_NAMES.includes(t)))return "female";
+  if(tokens.some(t=>MALE_NAMES.includes(t)))return "male";
+  return null;
+}
+function pickVoice(){
+  if(!("speechSynthesis" in window))return null;
+  const voices=speechSynthesis.getVoices();if(!voices.length)return null;
+  if(voiceName){const exact=voices.find(v=>v.name===voiceName);if(exact)return exact;}
+  const tag=LANG_TAGS[lang].toLowerCase(),family=tag.split("-")[0];
+  const score=v=>{const vl=(v.lang||"").toLowerCase().replace("_","-");let p=0;
+    if(vl===tag)p+=70;else if(vl.split("-")[0]===family)p+=45;
+    const hint=genderHint(v.name);
+    if(hint===voiceProfile)p+=25;else if(hint)p-=25;
+    if(v.default)p+=5;if(v.name.toLowerCase().includes("natural"))p+=3;return p;};
+  return voices.reduce((a,b)=>score(b)>score(a)?b:a);
+}
+function speak(text){
+  const t=I18N[lang];
+  if(!("speechSynthesis" in window)){$("voiceStatus").textContent=t.voiceNoTts;return;}
+  speechSynthesis.cancel();
+  const clean=String(text||"").replace(/[*_#`>]/g,"").slice(0,1200);
+  if(!clean)return;
+  const u=new SpeechSynthesisUtterance(clean);
+  u.lang=LANG_TAGS[lang];
+  const v=pickVoice();if(v){u.voice=v;u.lang=v.lang;}
+  u.pitch=parseFloat($("voicePitch").value)||VOICE_PROFILES[voiceProfile].pitch;
+  u.rate=parseFloat($("voiceRate").value)||VOICE_PROFILES[voiceProfile].rate;
+  speechSynthesis.speak(u);
+  $("voiceStatus").textContent=v?("🔊 "+v.name+" ("+v.lang+")"):"";
+}
+function setVoiceProfile(profile){
+  voiceProfile=profile;localStorage.setItem("aura-voice-profile",profile);
+  $("voiceFemale").classList.toggle("on",profile==="female");
+  $("voiceMale").classList.toggle("on",profile==="male");
+  $("voicePitch").value=VOICE_PROFILES[profile].pitch;
+  $("voiceRate").value=VOICE_PROFILES[profile].rate;
+  const v=pickVoice();
+  $("voiceStatus").textContent=v?("🔊 "+v.name+" ("+v.lang+")"):I18N[lang].voiceNoTts;
+}
+function refreshVoiceList(){
+  const sel=$("voiceSelect");if(!sel)return;
+  const t=I18N[lang];
+  const voices=("speechSynthesis" in window)?speechSynthesis.getVoices():[];
+  const family=LANG_TAGS[lang].split("-")[0];
+  const relevant=voices.filter(v=>(v.lang||"").toLowerCase().startsWith(family));
+  const shown=relevant.length?relevant:voices;
+  sel.replaceChildren();
+  const auto=document.createElement("option");auto.value="";auto.textContent=t.voiceAutoPick;sel.appendChild(auto);
+  shown.forEach(v=>{const o=document.createElement("option");o.value=v.name;
+    const hint=genderHint(v.name);
+    o.textContent=v.name+" ("+v.lang+")"+(hint==="female"?" ♀":hint==="male"?" ♂":"");
+    sel.appendChild(o);});
+  sel.value=voiceName;
+  if(!voices.length)$("voiceStatus").textContent=t.voiceNoTts;
+}
+$("voiceFemale").onclick=()=>setVoiceProfile("female");
+$("voiceMale").onclick=()=>setVoiceProfile("male");
+$("voiceSelect").onchange=e=>{voiceName=e.target.value;localStorage.setItem("aura-voice-name",voiceName);
+  const v=pickVoice();$("voiceStatus").textContent=v?("🔊 "+v.name+" ("+v.lang+")"):"";};
+$("voiceTest").onclick=()=>speak(I18N[lang].voiceTestText);
+$("voiceStop").onclick=()=>{if("speechSynthesis" in window)speechSynthesis.cancel();};
+$("voiceAutoSpeak").checked=localStorage.getItem("aura-voice-autospeak")==="1";
+$("voiceAutoSpeak").onchange=e=>localStorage.setItem("aura-voice-autospeak",e.target.checked?"1":"0");
+if("speechSynthesis" in window)speechSynthesis.onvoiceschanged=()=>{refreshVoiceList();setVoiceProfile(voiceProfile);};
+// Speech-to-text: fills the message box; owner reviews before sending.
+const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+let recognizer=null;
+$("micBtn").onclick=()=>{
+  const t=I18N[lang];
+  if(!Recognition){add(t.voiceNoStt,"error");return;}
+  if(recognizer){recognizer.stop();return;}
+  recognizer=new Recognition();
+  recognizer.lang=LANG_TAGS[lang];recognizer.interimResults=true;recognizer.continuous=false;
+  $("micBtn").classList.add("listening");$("voiceStatus").textContent=t.voiceListening;
+  recognizer.onresult=e=>{
+    let text="";for(const r of e.results)text+=r[0].transcript;
+    input.value=text;
+  };
+  recognizer.onerror=e=>{add("🎤 "+e.error,"error");};
+  recognizer.onend=()=>{recognizer=null;$("micBtn").classList.remove("listening");
+    $("voiceStatus").textContent="";input.focus();};
+  recognizer.start();
+};
+
+// ---- Schedule: reminders + subagent approval cards ----
+async function refreshSchedules(){
+  try{const data=await(await fetch("/schedules")).json();const t=I18N[lang];
+    $("scheduleList").replaceChildren(...data.schedules.map(j=>{
+      const li=document.createElement("li");
+      const head=document.createElement("div");
+      head.textContent=(j.kind==="subagent"?"🤖 ":"⏰ ")+j.text+" — "+j.description+
+        (j.enabled?" · "+t.schedNext+(j.next_run_at||""):" · off")+
+        (j.last_status?" · "+j.last_status:"");
+      const del=document.createElement("button");del.type="button";del.textContent=t.schedDelete;
+      del.onclick=async()=>{await fetch("/schedules/"+j.id,{method:"DELETE"});refreshSchedules();refreshPanel();};
+      const tog=document.createElement("button");tog.type="button";
+      tog.textContent=j.enabled?t.schedOff:t.schedOn;
+      tog.onclick=async()=>{await fetch("/schedules/"+j.id+"/"+(j.enabled?"disable":"enable"),{method:"POST"});
+        refreshSchedules();refreshPanel();};
+      li.append(head,del,tog);return li;}));
+  }catch(e){}
+}
+$("schedAdd").onclick=async()=>{
+  const t=I18N[lang],repeat=$("schedRepeat").value,extra=$("schedExtra").value.trim();
+  const body={text:$("schedText").value.trim(),kind:$("schedKind").value,repeat,
+    time:$("schedTime").value||null,timezone:Intl.DateTimeFormat().resolvedOptions().timeZone||"Europe/Berlin"};
+  if(repeat==="weekly")body.weekday=parseInt(extra,10);
+  if(repeat==="once")body.run_at=extra;
+  if(repeat==="interval")body.interval_minutes=parseInt(extra,10);
+  const r=await fetch("/schedules",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+  const data=await r.json();
+  $("schedStatus").textContent=r.ok?(t.schedAdded+data.schedule.next_run_at):(data.detail||"Error");
+  if(r.ok){$("schedText").value="";refreshSchedules();refreshPanel();}
+};
+// Poll fired/missed events; show them, speak reminders if voice is on.
+let lastEventAt=localStorage.getItem("aura-sched-last-event")||"";
+async function pollScheduleEvents(){
+  try{const data=await(await fetch("/schedule-events?since="+encodeURIComponent(lastEventAt))).json();
+    const t=I18N[lang];
+    for(const ev of data.events){
+      if(ev.fired_at>lastEventAt){lastEventAt=ev.fired_at;localStorage.setItem("aura-sched-last-event",lastEventAt);}
+      const label=ev.status==="missed"?t.schedMissed:ev.kind==="subagent"?t.schedCard:t.schedFired;
+      add(label+ev.text,"aura");
+      if(ev.status==="fired"&&ev.kind==="reminder"&&$("voiceAutoSpeak").checked)speak(ev.text);
+    }
+    if(data.events.length){refreshSchedules();refreshPanel();}
+  }catch(e){}
+}
+setInterval(pollScheduleEvents,20000);
+setLang(lang);setVoiceProfile(voiceProfile);add(I18N[lang].hello,"aura");input.focus();pollScheduleEvents();
+</script>
+</body>
+</html>
